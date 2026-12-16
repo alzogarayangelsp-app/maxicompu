@@ -63,9 +63,9 @@
           <button onclick="cerrarClausulaAbandono()" class="text-gray-400 hover:text-gray-600 font-bold text-sm">✕</button>
         </div>
         <div class="text-xs text-gray-700 space-y-2 leading-relaxed max-h-64 overflow-y-auto pr-1">
-          <p>El plazo máximo para retirar su equipo es de <strong>90 días corridos</strong> a partir de la fecha de notificación de finalización del servicio (sea por presupuesto aprobado, rechazado o imposibilidad de reparación)[cite: 7].</p>
-          <p>Pasado este período de 90 días sin que el equipo sea retirado ni se registre comunicación por parte del cliente, el equipo se considerará legalmente abandonado[cite: 7].</p>
-          <p>A partir de ese momento, la empresa quedará facultada para disponer del bien para cubrir los costos de almacenamiento, mano de obra y repuestos invertidos, sin derecho a reclamo, indemnización ni devolución alguna por parte del propietario[cite: 7].</p>
+          <p>El plazo máximo para retirar su equipo es de <strong>90 días corridos</strong> a partir de la fecha de notificación de finalización del servicio (sea por presupuesto aprobado, rechazado o imposibilidad de reparación).</p>
+          <p>Pasado este período de 90 días sin que el equipo sea retirado ni se registre comunicación por parte del cliente, el equipo se considerará legalmente abandonado.</p>
+          <p>A partir de ese momento, la empresa quedará facultada para disponer del bien para cubrir los costos de almacenamiento, mano de obra y repuestos invertidos, sin derecho a reclamo, indemnización ni devolución alguna por parte del propietario.</p>
         </div>
         <button onclick="cerrarClausulaAbandono()" class="w-full bg-gray-200 hover:bg-gray-300 text-gray-700 py-2 rounded-lg font-bold text-xs transition">Entendido</button>
       </div>
@@ -166,6 +166,10 @@
             <div>
               <label class="block font-semibold text-gray-600">Link Público de la App (para WhatsApp)</label>
               <input type="text" id="cfg-link" class="w-full border rounded p-1.5 outline-none">
+            </div>
+            <div>
+              <label class="block font-semibold text-gray-600">Horarios de Atención (Apertura y Cierre)</label>
+              <input type="text" id="cfg-horarios" placeholder="Ej: Lun a Vie 08:00 a 12:30 y 16:30 a 20:30, Sáb 09:00 a 12:00" class="w-full border rounded p-1.5 outline-none">
             </div>
             <div>
               <label class="block font-semibold text-gray-600">Contraseña Administrador</label>
@@ -300,7 +304,8 @@
     const CLAVE_MAESTRA = "802241";
     let configApp = {
       claveAdmin: "1231",
-      linkApp: "https://alzogarayangelsp-app.github.io/maxicompu/"
+      linkApp: "https://alzogarayangelsp-app.github.io/maxicompu/",
+      horarios: "Lun a Vie 08:00 a 12:30 y 16:30 a 20:30, Sáb 09:00 a 12:00"
     };
 
     let listaOrdenesCache = [];
@@ -613,6 +618,7 @@
 
     async function cargarPanelTaller() {
       document.getElementById("cfg-link").value = configApp.linkApp;
+      document.getElementById("cfg-horarios").value = configApp.horarios || "Lun a Vie 08:00 a 12:30 y 16:30 a 20:30, Sáb 09:00 a 12:00";
       document.getElementById("cfg-pass").value = configApp.claveAdmin;
 
       const listaDiv = document.getElementById("lista-ordenes-admin");
@@ -1028,6 +1034,8 @@
           historialEventos: historialActualizado
         });
 
+        const horariosTexto = configApp.horarios || "Lun a Vie 08:00 a 12:30 y 16:30 a 20:30, Sáb 09:00 a 12:00";
+
         let mensajeWs = `¡Hola ${ord.nombre}! 👋 Te saluda el asistente virtual automatizado de MAXICOMPU respecto a tu ${ord.tipoEquipo} (Orden N° *${nroOrden}*).\n\n`;
         mensajeWs += `📌 *Estado Actual:* ✅ ¡Tu equipo ya está REPARADO y listo para retirar!\n`;
         mensajeWs += `🕒 *Fecha/Hora:* ${fechaHoraActual}\n`;
@@ -1040,7 +1048,7 @@
         if (seniaActual > 0) mensajeWs += ` | *Seña:* $${seniaActual.toLocaleString("es-AR")}`;
         mensajeWs += `\n👉 *SALDO A ABONAR AL RETIRAR:* *$${nuevoSaldo.toLocaleString("es-AR")}*`;
 
-        mensajeWs += `\n\n📍 Podés pasar a retirarlo por *Mitre 1231*. Horarios: Lun a Vie 08:00 a 12:30 y 16:30 a 20:30, Sáb 09:00 a 12:00.`;
+        mensajeWs += `\n\n📍 Podés pasar a retirarlo por *Mitre 1231*. Horarios: ${horariosTexto}.`;
 
         mostrarModalWhatsApp(ord.celular, mensajeWs, () => {
           cargarPanelTaller();
@@ -1224,6 +1232,8 @@
             historialEventos: historialActualizado
           });
 
+          const horariosTexto = configApp.horarios || "Lun a Vie 08:00 a 12:30 y 16:30 a 20:30, Sáb 09:00 a 12:00";
+
           let mensajeWs = `¡Hola ${ord.nombre}! 👋 Te saluda el asistente virtual automatizado de MAXICOMPU respecto a tu ${ord.tipoEquipo} (Orden N° *${nroOrden}*).\n\n`;
           mensajeWs += `📌 *Estado Actual:* Presupuesto Rechazado - Equipo listo para retirar rearmado.\n`;
           mensajeWs += `🕒 *Fecha/Hora:* ${fechaHoraActual}\n`;
@@ -1252,7 +1262,7 @@
             }
           }
 
-          mensajeWs += `\n\n📍 Ya podés pasar a retirarlo armado por *Mitre 1231*. Horarios: Lun a Vie 08:00 a 12:30 y 16:30 a 20:30, Sáb 09:00 a 12:00.`;
+          mensajeWs += `\n\n📍 Ya podés pasar a retirarlo armado por *Mitre 1231*. Horarios: ${horariosTexto}.`;
 
           mostrarModalWhatsApp(ord.celular, mensajeWs, () => {
             cargarPanelTaller();
@@ -1302,6 +1312,8 @@
           historialEventos: historialActualizado
         });
 
+        const horariosTexto = configApp.horarios || "Lun a Vie 08:00 a 12:30 y 16:30 a 20:30, Sáb 09:00 a 12:00";
+
         let mensajeWs = `¡Hola ${ord.nombre}! 👋 Te saluda el asistente virtual automatizado de MAXICOMPU respecto a tu ${ord.tipoEquipo} (Orden N° *${nroOrden}*).\n\n`;
         mensajeWs += `📌 *Estado Actual:* Sin Reparación / Sin Solución\n`;
         mensajeWs += `🕒 *Fecha/Hora:* ${fechaHoraActual}\n`;
@@ -1330,7 +1342,7 @@
           }
         }
 
-        mensajeWs += `\n\n📍 Podés pasar a retirar tu equipo por *Mitre 1231*. Horarios: Lun a Vie 08:00 a 12:30 y 16:30 a 20:30, Sáb 09:00 a 12:00.`;
+        mensajeWs += `\n\n📍 Podés pasar a retirar tu equipo por *Mitre 1231*. Horarios: ${horariosTexto}.`;
 
         mostrarModalWhatsApp(ord.celular, mensajeWs, () => {
           cargarPanelTaller();
@@ -1389,11 +1401,13 @@
 
     async function guardarConfiguracion() {
       const nuevoLink = document.getElementById("cfg-link").value.trim();
+      const nuevosHorarios = document.getElementById("cfg-horarios").value.trim();
       const nuevaClave = document.getElementById("cfg-pass").value.trim();
 
-      if (!nuevoLink || !nuevaClave) return alert("Completá todos los campos.");
+      if (!nuevoLink || !nuevosHorarios || !nuevaClave) return alert("Completá todos los campos.");
 
       configApp.linkApp = nuevoLink;
+      configApp.horarios = nuevosHorarios;
       configApp.claveAdmin = nuevaClave;
 
       try {
