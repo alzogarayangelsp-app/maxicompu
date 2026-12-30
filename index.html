@@ -10,7 +10,6 @@
   <link rel="apple-touch-icon" href="logo.png">
   <meta name="theme-color" content="#1d4ed8">
 
-
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script type="module">
@@ -156,9 +155,12 @@
 
       <!-- VISTA 3: PANEL DEL TALLER / ADMIN -->
       <div id="admin-view" class="hidden space-y-6">
-        <div class="flex justify-between items-center border-b pb-2">
+        <div class="flex justify-between items-center border-b pb-2 gap-2">
           <h2 class="text-xl font-bold text-blue-700">Panel Taller - MAXICOMPU</h2>
-          <button onclick="mostrarVista('login-view')" class="text-xs border px-2 py-1 rounded text-gray-600">Cerrar Sesión</button>
+          <div class="flex items-center gap-2">
+            <button onclick="abrirCatalogo()" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-semibold transition">📦 Catálogo</button>
+            <button onclick="mostrarVista('login-view')" class="text-xs border px-2 py-1 rounded text-gray-600">Cerrar Sesión</button>
+          </div>
         </div>
 
         <!-- Ajustes del Sistema y Caja -->
@@ -299,6 +301,41 @@
         </div>
       </div>
 
+      <!-- VISTA 4: CATÁLOGO / BUSCADOR DE PRECIOS -->
+      <div id="catalogo-view" class="hidden space-y-4">
+        <div class="flex justify-between items-center border-b pb-2 gap-2">
+          <h2 class="text-lg font-bold text-indigo-700">📦 Catálogo de Repuestos</h2>
+          <button onclick="mostrarVista('admin-view')" class="text-xs bg-gray-200 hover:bg-gray-300 text-gray-700 px-2.5 py-1 rounded font-semibold">← Volver al Panel</button>
+        </div>
+
+        <div class="bg-indigo-50 border border-indigo-200 p-3 rounded-lg space-y-2.5 text-xs">
+          <div class="flex flex-wrap gap-2 items-center justify-between">
+            <button onclick="cargarCatalogoDesdeRepo()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded font-bold shadow transition">
+              🔄 Recargar LISTA.xlsx desde GitHub
+            </button>
+            <label class="bg-white border border-indigo-300 text-indigo-800 px-2.5 py-1.5 rounded font-semibold cursor-pointer hover:bg-indigo-100 transition">
+              📁 Subir Excel local
+              <input type="file" id="input-excel-local" accept=".xlsx,.xls,.csv" class="hidden" onchange="cargarCatalogoDesdeArchivo(event)">
+            </label>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 items-end">
+            <div class="col-span-2">
+              <label class="block font-semibold text-indigo-900 mb-1">Buscar producto (ej: a13, modulo, bateria)</label>
+              <input type="text" id="buscador-catalogo" placeholder="Escribí para filtrar..." class="w-full border rounded p-2 text-xs outline-none bg-white" oninput="renderizarCatalogo()">
+            </div>
+            <div>
+              <label class="block font-semibold text-indigo-900 mb-1">Multiplicador</label>
+              <input type="number" id="multiplicador-catalogo" value="3" step="0.1" min="1" class="w-full border rounded p-2 text-xs outline-none bg-white" oninput="renderizarCatalogo()">
+            </div>
+          </div>
+
+          <p id="estado-catalogo" class="text-[11px] text-indigo-800 font-medium">Listo para cargar LISTA.xlsx...</p>
+        </div>
+
+        <div id="lista-catalogo" class="space-y-2 text-xs"></div>
+      </div>
+
     </main>
 
     <footer class="p-4 text-center text-xs text-gray-400 border-t">
@@ -316,6 +353,8 @@
 
     let listaOrdenesCache = [];
     let filtroActualAdmin = "TODOS";
+    let catalogoItems = [];
+    let catalogoCargado = false;
 
     function abrirClausulaAbandono() {
       document.getElementById("modal-abandono").classList.remove("hidden");
@@ -405,7 +444,142 @@
       document.getElementById("login-view").classList.add("hidden");
       document.getElementById("client-order-view").classList.add("hidden");
       document.getElementById("admin-view").classList.add("hidden");
+      document.getElementById("catalogo-view").classList.add("hidden");
       document.getElementById(vistaId).classList.remove("hidden");
+    }
+
+    function abrirCatalogo() {
+      mostrarVista("catalogo-view");
+      if (!catalogoCargado) {
+        cargarCatalogoDesdeRepo();
+      } else {
+        renderizarCatalogo();
+      }
+    }
+
+    function parsearPrecioLimpiado(valor) {
+      if (valor === null || valor === undefined) return null;
+      if (typeof valor === "number" && !isNaN(valor) && valor > 0) return valor;
+      const txt = valor.toString().trim().toUpperCase();
+      if (!txt || txt.includes("SIN PRECIO") || txt === "PRECIO" || txt === "DESCRIPCIÓN") return null;
+      if (!/[\d$]/.test(txt)) return null;
+      const limpio = txt.replace(/[^0-9,.-]/g, "");
+      if (!limpio) return null;
+      // Formato argentino: puntos de miles, coma decimal
+      const normalizado = limpio.includes(",") && limpio.includes(".")
+        ? limpio.replace(/\./g, "").replace(",", ".")
+        : limpio.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
+      const num = parseFloat(normalizado);
+      return !isNaN(num) && num > 0 ? num : null;
+    }
+
+    function procesarWorkbookCatalogo(workbook) {
+      const items = [];
+      workbook.SheetNames.forEach(sheetName => {
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+        rows.forEach(row => {
+          if (!Array.isArray(row) || row.length === 0) return;
+          const desc = (row[0] || "").toString().replace(/\s+/g, " ").trim();
+          if (!desc) return;
+          const upper = desc.toUpperCase();
+          if (upper === "DESCRIPCIÓN" || upper === "DESCRIPCION" || upper === "PRECIO" || upper.startsWith("MÓDULOS ") || upper.startsWith("BATERÍAS ") || upper.startsWith("PLACAS DE CARGA ") || upper.startsWith("TAPAS ")) {
+            return;
+          }
+          let costo = null;
+          for (let i = 1; i < row.length; i++) {
+            const p = parsearPrecioLimpiado(row[i]);
+            if (p !== null) {
+              costo = p;
+              break;
+            }
+          }
+          if (costo !== null) {
+            items.push({ descripcion: desc, costo });
+          }
+        });
+      });
+      return items;
+    }
+
+    async function cargarCatalogoDesdeRepo() {
+      const estadoEl = document.getElementById("estado-catalogo");
+      estadoEl.innerText = "Cargando LISTA.xlsx desde GitHub...";
+      const candidatos = ["./LISTA.xlsx", "./LISTA.csv", "./LISTA"];
+      for (const url of candidatos) {
+        try {
+          const res = await fetch(`${url}?v=${Date.now()}`, { cache: "no-store" });
+          if (!res.ok) continue;
+          const buffer = await res.arrayBuffer();
+          const workbook = XLSX.read(buffer, { type: "array" });
+          catalogoItems = procesarWorkbookCatalogo(workbook);
+          catalogoCargado = true;
+          estadoEl.innerText = `Cargados ${catalogoItems.length} productos desde ${url.replace("./", "")}.`;
+          renderizarCatalogo();
+          return;
+        } catch (e) {
+          console.warn("Intento fallido con", url, e);
+        }
+      }
+      estadoEl.innerText = "No se encontró LISTA.xlsx en el repo. Podés subirlo con 'Subir Excel local'.";
+      renderizarCatalogo();
+    }
+
+    function cargarCatalogoDesdeArchivo(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const estadoEl = document.getElementById("estado-catalogo");
+      estadoEl.innerText = `Leyendo ${file.name}...`;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: "array" });
+          catalogoItems = procesarWorkbookCatalogo(workbook);
+          catalogoCargado = true;
+          estadoEl.innerText = `Cargados ${catalogoItems.length} productos desde ${file.name}.`;
+          renderizarCatalogo();
+        } catch (err) {
+          console.error(err);
+          estadoEl.innerText = "Error al leer el archivo seleccionado.";
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function renderizarCatalogo() {
+      const cont = document.getElementById("lista-catalogo");
+      const query = (document.getElementById("buscador-catalogo").value || "").toLowerCase().trim();
+      const mult = parseFloat(document.getElementById("multiplicador-catalogo").value) || 3;
+
+      if (!catalogoCargado) {
+        cont.innerHTML = "<p class='text-gray-400 text-center py-4'>Cargando catálogo...</p>";
+        return;
+      }
+
+      const filtrados = query
+        ? catalogoItems.filter(it => it.descripcion.toLowerCase().includes(query))
+        : catalogoItems.slice(0, 60);
+
+      if (filtrados.length === 0) {
+        cont.innerHTML = "<p class='text-gray-400 text-center py-4'>Sin resultados para esa búsqueda.</p>";
+        return;
+      }
+
+      cont.innerHTML = filtrados.map(it => {
+        const publico = Math.round(it.costo * mult);
+        return `
+          <div class="border rounded-lg p-2.5 bg-white flex justify-between items-center gap-2 shadow-sm">
+            <div class="pr-2">
+              <p class="font-semibold text-gray-800">${it.descripcion}</p>
+            </div>
+            <div class="text-right whitespace-nowrap">
+              <p class="text-[11px] text-gray-500">Costo: <strong>$${it.costo.toLocaleString("es-AR")}</strong></p>
+              <p class="text-sm font-black text-indigo-700">x${mult}: $${publico.toLocaleString("es-AR")}</p>
+            </div>
+          </div>
+        `;
+      }).join("");
     }
 
     async function solicitarAccesoAdmin() {
